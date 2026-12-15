@@ -1,0 +1,67 @@
+12 V / 25 A illustrative startup and load test
+XJ1 VIN 0 Input12V
+XJ2 VOUT 0 Load25A
+XF1 VIN FUSED FuseCold
+RS1 VREV SENSE 1.5m
+XQ1 FUSED VREV GATE_Q1 ReverseFET
+XQ2 VOUT SENSE GATE_Q2 LinearFET
+XD1 FUSED 0 TVSapprox
+C1 VREV 0 100n
+C2 VOUT 0 470u
+XU1 FUSED VREV FUSED GATE_Q1 FUSED unused5 0 unused7 IdealDrive
+XU2 VREV SENSE UVLO GATE_Q2 OVLO VOUT PWR PGD TIMER 0 HotSwap
+R1 VREV UVLO 27k
+R2 UVLO 0 10k
+R3 VREV OVLO 52.3k
+R4 OVLO 0 10k
+R5 PWR 0 13k
+C3 TIMER 0 100n
+R6 GATE_Q2 SLEW 100
+C4 SLEW 0 10n
+R7 3V3_AUX PGD 10k
+XJ3 3V3_AUX PGD 0 Aux3V3
+* Functional test only. No vendor macromodels.
+.subckt Input12V p ret
+Vinput p ret PWL(0 0 1m 12 120m 12)
+.ends Input12V
+.subckt Load25A p ret
+Iload p ret PWL(0 0 100m 0 101m 25 120m 25)
+Rbleed p ret 100k
+.ends Load25A
+.subckt Aux3V3 p pg ret
+Vaux p ret 3.3
+Rlogic pg ret 10Meg
+.ends Aux3V3
+.subckt FuseCold p n
+Rf p n 1.4m
+.ends FuseCold
+.subckt TVSapprox p n
+Bclamp p n I={max(V(p,n)-17.6,0)/0.11-max(V(n,p)-17.6,0)/0.11}
+.ends TVSapprox
+.subckt IdealDrive ip op src gate en nc1 ret nc2
+Bdrv gate src V={min(12,max(0,V(en,ret)-3)*4)}
+Rn1 nc1 ret 1G
+Rn2 nc2 ret 1G
+.ends IdealDrive
+.subckt ReverseFET src dr g
+Bpass src dr I={max(0,V(src,dr))*min(1,max(0,V(g,src)-2))/0.0016}
+Rleak src dr 100Meg
+.ends ReverseFET
+.subckt HotSwap vin sen uv gate ov outp pwr pg timer ret
+* Prescribed gate ramp after approx. 73 ms insertion delay
+Vprofile cmd ret PWL(0 0 74m 0 89m 24 120m 24)
+Bgate gate ret V={V(cmd,ret)*min(1,max(0,100*(V(uv,ret)-2.5)))*min(1,max(0,100*(2.5-V(ov,ret))))}
+Bpg pg ret I={V(pg,ret)*min(1,max(0,10*(V(sen,outp)-1.25)))/10}
+Rt timer ret 10Meg
+Rp pwr ret 100Meg
+.ends HotSwap
+.subckt LinearFET src dr g
+Bpass dr src I={min(36.667,min(77/max(1,V(dr,src)),min(max(0,V(g,src)-3)*100,max(0,V(dr,src))/0.0008)))}
+Roff dr src 100Meg
+.ends LinearFET
+.tran 5u 120m 0 5u
+.meas tran Vfull FIND V(vout) AT=115m
+.meas tran va1 FIND V(VREV) AT=115m
+.meas tran va2 FIND V(SENSE) AT=115m
+.meas tran amps param='(va1-va2)/0.0015'
+.end
